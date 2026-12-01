@@ -15,6 +15,7 @@ import CancelIcon from '@mui/icons-material/Cancel';
 import HelpIcon from '@mui/icons-material/Help';
 import PendingIcon from '@mui/icons-material/Pending';
 import type { PerQuestionResult } from '../../shared/utils/scoring';
+import { formatAnswer, formatCorrectAnswer } from '../../shared/utils/answerFormatting';
 import { DifficultyChip } from '../../shared/components/DifficultyChip';
 import { PointsBadge } from '../../shared/components/PointsBadge';
 import { getQuestionTypeLabel } from '../../types';
@@ -38,66 +39,6 @@ const statusMeta = (
   if (isCorrect) return { color: 'success', icon: <CheckCircleIcon fontSize="small" />, label: t('common.correct') };
   if (isSkipped) return { color: 'default', icon: <HelpIcon fontSize="small" />, label: t('common.skipped') };
   return { color: 'error', icon: <CancelIcon fontSize="small" />, label: t('common.incorrect') };
-};
-
-const formatAnswer = (question: import('../../types/quiz').Question, answer: import('../../types/answer').AnyAnswer, t: (key: string, options?: { count?: number }) => string): string => {
-  if (!answer) return '—';
-  switch (answer.type) {
-    case 'single_choice': {
-      const opt = question.options.find((o) => o.id === answer.optionId);
-      return opt?.text ?? t('common.unknown');
-    }
-    case 'multiple_choice': {
-      return question.options.filter((o) => answer.optionIds.includes(o.id)).map((o) => o.text).join(', ') || t('common.none');
-    }
-    case 'true_false':
-      return answer.value ? t('common.true') : t('common.false');
-    case 'fill_in_blank': {
-      const blanks = question.blanks ?? [];
-      return blanks.map((b, i) => `${i + 1}. ${answer.values[b.id] ?? ''}`).join('\n');
-    }
-    case 'matching': {
-      const pairs = question.matchingPairs ?? [];
-      return pairs.map((p) => `${p.left} → ${answer.pairs[p.id] ?? '?'}`).join('\n');
-    }
-    case 'short_answer':
-    case 'essay':
-      return answer.text;
-    case 'reading_comprehension': {
-      const childCount = Object.keys(answer.childAnswers).length;
-      return t('common.seeSubQuestions', { count: childCount });
-    }
-    default:
-      return '—';
-  }
-};
-
-const formatCorrectAnswer = (question: import('../../types/quiz').Question, t: (key: string, options?: { count?: number }) => string): string => {
-  switch (question.type) {
-    case 'single_choice':
-    case 'multiple_choice': {
-      const correct = question.options.filter((o) => o.isCorrect).map((o) => o.text);
-      return correct.length > 0 ? correct.join(', ') : '—';
-    }
-    case 'true_false': {
-      const correctOpt = question.options.find((o) => o.isCorrect);
-      return correctOpt?.text ?? '—';
-    }
-    case 'fill_in_blank': {
-      return (question.blanks ?? []).map((b, i) => `${i + 1}. ${b.correctAnswer ?? '—'}`).join('\n');
-    }
-    case 'matching': {
-      return (question.matchingPairs ?? []).map((p) => `${p.left} → ${p.right}`).join('\n');
-    }
-    case 'short_answer':
-      return question.expectedAnswer ?? t('common.manualGrading');
-    case 'essay':
-      return t('common.manualGradingRubric');
-    case 'reading_comprehension':
-      return t('common.seeSubQuestionsOnly');
-    default:
-      return '—';
-  }
 };
 
 export const QuestionReviewAccordion = ({
@@ -152,19 +93,40 @@ export const QuestionReviewAccordion = ({
                         : 'grey.500',
               }}
             >
-              <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                <Stack direction="row" spacing={1.5} sx={{ flex: 1, minWidth: 0, alignItems: "center" }}>
+              <AccordionSummary
+                expandIcon={<ExpandMoreIcon />}
+                sx={{
+                  minWidth: 0,
+                  '& .MuiAccordionSummary-content': { minWidth: 0, overflow: 'hidden' },
+                }}
+              >
+                <Stack
+                  direction="row"
+                  spacing={1.5}
+                  sx={{ width: '100%', flex: 1, minWidth: 0, alignItems: 'center', overflow: 'hidden' }}
+                >
                   <Typography
                     variant="overline"
-                    sx={{ fontWeight: 700, color: 'primary.main', minWidth: 40 }}
+                    sx={{ fontWeight: 700, color: 'primary.main', minWidth: 40, flexShrink: 0 }}
                   >
                     Q{i + 1}
                   </Typography>
-                  <Typography sx={{ fontWeight: 600, flex: 1, minWidth: 0 }} noWrap>
+                  <Typography
+                    sx={{
+                      fontWeight: 600,
+                      flex: '1 1 0%',
+                      minWidth: 0,
+                      overflow: 'hidden',
+                      overflowWrap: 'anywhere',
+                      display: '-webkit-box',
+                      WebkitBoxOrient: 'vertical',
+                      WebkitLineClamp: 2,
+                    }}
+                  >
                     {r.question.title || t('common.untitledQuestion')}
                   </Typography>
                   {!preview && (
-                    <Stack direction="row" spacing={0.75} sx={{ display: { xs: 'none', md: 'flex' }, alignItems: "center" }}>
+                    <Stack direction="row" spacing={0.75} sx={{ display: { xs: 'none', md: 'flex' }, alignItems: "center", flexShrink: 0 }}>
                       <Chip
                         label={meta.label}
                         color={meta.color}

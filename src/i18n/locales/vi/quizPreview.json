@@ -1,5 +1,6 @@
 {
   "title": "Xem trước bài kiểm tra",
+  "backToList": "Quay lại danh sách bài kiểm tra",
   "shuffleQuestions": "Xáo trộn câu hỏi",
   "shuffleOptions": "Xáo trộn đáp án",
   "backwardNavigation": "Cho phép quay lại",
@@ -7,5 +8,12 @@
   "passingScore": "Điểm đậu: {{score}}%",
   "startExam": "Bắt đầu thi",
   "editQuiz": "Chỉnh sửa bài kiểm tra",
-  "goHome": "Về trang chủ"
+  "goHome": "Về trang chủ",
+  "includeAnswerKey": "Bao gồm đáp án",
+  "printPdf": "In / Lưu thành PDF",
+  "downloadWord": "Tải xuống Word",
+  "studentName": "Tên học sinh",
+  "date": "Ngày",
+  "answerKey": "Đáp án",
+  "exportFailed": "Không thể xuất bài kiểm tra. Vui lòng thử lại."
 }

@@ -7,6 +7,7 @@ import {
   Button,
   Card,
   CardContent,
+  CircularProgress,
   Grid,
   Snackbar,
   Stack,
@@ -44,6 +45,7 @@ import { getDefaultCandidateFieldsConfig } from '../shared/constants/defaultCand
 import { getSubmissionTimeSpentSeconds } from '../shared/utils/submissionTime';
 import { fetchQuizById } from '../features/quiz/quizSlice';
 import { getUserProfile } from '../features/user/userSlice';
+import { createResultPdf, downloadResultPdf } from '../utils/resultPdf';
 
 export default function ResultPage() {
   const { id, submissionId } = useParams<{ id: string; submissionId: string }>();
@@ -160,7 +162,9 @@ function ResultView({ quiz, submission, isQuizOwner }: ResultViewProps) {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const { t, i18n } = useTranslation();
-  const [shareMessage, setShareMessage] = useState<string | null>(null);
+  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   // Get quiz settings
   const settings = quiz.settings;
@@ -225,6 +229,23 @@ function ResultView({ quiz, submission, isQuizOwner }: ResultViewProps) {
   // In a real app, this would come from the backend or be computed from submission history
   const attemptCount = 1; // First attempt by default
   const canRetryNow = canRetry && (maxAttempts === 0 || attemptCount < maxAttempts);
+  const candidateFieldsConfig =
+    quiz.candidateFieldsConfig ?? getDefaultCandidateFieldsConfig(i18n.language);
+  const resultPdfOptions = {
+    quiz,
+    submission,
+    summary,
+    difficulties,
+    fieldsConfig: candidateFieldsConfig,
+    passed,
+    timeSpentSeconds: submissionWithDuration.timeSpentSeconds ?? 0,
+    showPassFail: isQuizOwner || settings?.showPassFailStatus !== false,
+    showScores: isQuizOwner || settings?.showScore !== false,
+    showAnswers: isQuizOwner || settings?.showCorrectAnswers !== false,
+    showExplanations: isQuizOwner || !!settings?.showExplanations,
+    locale: i18n.language,
+    t,
+  };
 
   // If showResultsPage is false, show simple completion screen.
   // Quiz owners can always see the full results regardless of this setting.
@@ -277,11 +298,38 @@ function ResultView({ quiz, submission, isQuizOwner }: ResultViewProps) {
   };
 
   const handlePrint = () => {
-    window.print();
+    if (isDownloadingPdf) return;
+    const pdfWindow = window.open('', '_blank');
+    if (!pdfWindow) {
+      setPdfError(t('result.pdfPopupBlocked'));
+      return;
+    }
+
+    setPdfError(null);
+    setIsDownloadingPdf(true);
+    void createResultPdf(resultPdfOptions)
+      .then((pdf) => {
+        pdfWindow.location.href = pdf.output('bloburl').toString();
+      })
+      .catch((error: unknown) => {
+        pdfWindow.close();
+        setPdfError(error instanceof Error ? error.message : t('result.pdfDownloadFailed'));
+      })
+      .finally(() => setIsDownloadingPdf(false));
   };
 
-  const handleDownloadPdf = () => {
-    window.print();
+  const handleDownloadPdf = async () => {
+    if (isDownloadingPdf) return;
+    setPdfError(null);
+    setIsDownloadingPdf(true);
+    try {
+      await downloadResultPdf(resultPdfOptions);
+      setFeedbackMessage(t('result.pdfDownloaded'));
+    } catch (error) {
+      setPdfError(error instanceof Error ? error.message : t('result.pdfDownloadFailed'));
+    } finally {
+      setIsDownloadingPdf(false);
+    }
   };
 
   const handleShare = async () => {
@@ -307,13 +355,13 @@ function ResultView({ quiz, submission, isQuizOwner }: ResultViewProps) {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       try {
         await navigator.clipboard.writeText(text);
-        setShareMessage(t('result.shareCopied'));
+        setFeedbackMessage(t('result.shareCopied'));
         return;
       } catch {
         // ignore
       }
     }
-    setShareMessage(t('result.shareUnsupported'));
+    setFeedbackMessage(t('result.shareUnsupported'));
   };
 
   const handleHome = () => {
@@ -330,8 +378,41 @@ function ResultView({ quiz, submission, isQuizOwner }: ResultViewProps) {
         py: { xs: 2, md: 4 },
       }}
     >
-      <Box sx={{ mx: 'auto', px: { xs: 2, md: 3 } }}>
-        <Stack spacing={3}>
+      <Box
+        sx={{ mx: 'auto', px: { xs: 2, md: 3 } }}
+      >
+        <Stack spacing={{ xs: 2.5, md: 3 }}>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={2}
+            sx={{ justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'center' } }}
+          >
+            <Box sx={{ minWidth: 0 }}>
+              <Typography
+                variant="overline"
+                color="primary.main"
+                sx={{ fontWeight: 700, letterSpacing: 1.2 }}
+              >
+                {t('result.title')}
+              </Typography>
+              <Typography
+                variant="h4"
+                component="h1"
+                sx={{ fontWeight: 750, letterSpacing: '-0.03em', overflowWrap: 'anywhere' }}
+              >
+                {quiz.title || t('quizList.untitledQuiz')}
+              </Typography>
+            </Box>
+            <Button
+              variant="outlined"
+              startIcon={<HomeIcon />}
+              onClick={handleHome}
+              sx={{ flexShrink: 0 }}
+            >
+              {t('result.returnHome')}
+            </Button>
+          </Stack>
+
           {isQuizOwner || settings?.showPassFailStatus !== false ? (
             <ResultHeader
               submission={submissionWithDuration}
@@ -339,77 +420,19 @@ function ResultView({ quiz, submission, isQuizOwner }: ResultViewProps) {
               rankPercentile={rankPercentile}
             />
           ) : null}
-          {isQuizOwner || settings?.showScore !== false ? (
-            <StatsBlock
-              total={summary.perQuestion.length}
-              correct={summary.correct}
-              wrong={summary.wrong}
-              skipped={summary.skipped}
-              accuracy={summary.percentage / 100}
-              timeUsedSeconds={submissionWithDuration.timeSpentSeconds ?? 0}
-            />
-          ) : null}
-          <CandidateSummaryCard
-            candidate={submission.candidate}
-            fieldsConfig={
-              quiz.candidateFieldsConfig ?? getDefaultCandidateFieldsConfig(i18n.language)
-            }
-          />
-          {isQuizOwner || settings?.showScore !== false ? (
-            <Grid container spacing={2}>
-              <Grid size={{ xs: 12, md: 6 }}>
-                <ScoreCircle
-                  percentage={submission.percentage ?? 0}
-                  passed={passed}
-                  score={submission.score ?? 0}
-                  total={summary.totalPoints}
-                />
-              </Grid>
-              <Grid size={{ xs: 12, md: 6 }}>
-                <PerformanceRadar
-                  difficulty={difficulties}
-                  accuracyOverall={stats.accuracy}
-                  participation={participation}
-                  timeUsedRatio={timeUsedRatio}
-                />
-              </Grid>
-            </Grid>
-          ) : null}
-          <Grid container spacing={2}>
-            <Grid size={{ xs: 12, md: 12 }}>
-              <BreakdownChart title={t('result.byDifficulty')} stats={difficulties} />
-            </Grid>
-          </Grid>
 
-          {isQuizOwner || settings?.showCorrectAnswers !== false ? (
-            <Card variant="outlined" sx={{ borderRadius: 3 }}>
-              <CardContent>
-                <QuestionReviewAccordion
-                  results={summary.perQuestion}
-                  candidateAnswers={safeAnswers}
-                  showCorrectAnswers={isQuizOwner || !!settings?.showCorrectAnswers}
-                  showExplanations={isQuizOwner || !!settings?.showExplanations}
-                />
-              </CardContent>
-            </Card>
-          ) : null}
-
-          <Card
-            variant="outlined"
-            sx={{ borderRadius: 3, '@media print': { display: 'none' } }}
-          >
-            <CardContent>
+          <Card variant="outlined" sx={{ borderRadius: 3, '@media print': { display: 'none' } }}>
+            <CardContent sx={{ px: { xs: 1.5, sm: 2 }, py: 1.5, '&:last-child': { pb: 1.5 } }}>
               <Stack
-                direction={{ xs: 'column', sm: 'row' }}
-                spacing={1.5}
-                sx={{
-                  justifyContent: 'space-between',
-                  alignItems: 'stretch',
-                  flexWrap: 'wrap',
-                }}
+                direction={{ xs: 'column', md: 'row' }}
+                spacing={1}
                 useFlexGap
+                sx={{ alignItems: { xs: 'stretch', md: 'center' }, justifyContent: 'space-between' }}
               >
-                <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap' }} useFlexGap>
+                <Typography variant="subtitle2" color="text.secondary" sx={{ fontWeight: 700 }}>
+                  {t('common.actions')}
+                </Typography>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
                   {canRetryNow && (
                     <Button
                       variant="contained"
@@ -423,21 +446,21 @@ function ResultView({ quiz, submission, isQuizOwner }: ResultViewProps) {
                   <Tooltip title={t('result.downloadPdfTooltip')}>
                     <Button
                       variant="outlined"
-                      startIcon={<PictureAsPdfIcon />}
-                      onClick={handleDownloadPdf}
+                      startIcon={isDownloadingPdf ? <CircularProgress size={18} /> : <PictureAsPdfIcon />}
+                      onClick={() => void handleDownloadPdf()}
+                      disabled={isDownloadingPdf}
                     >
                       {t('result.downloadPdf')}
                     </Button>
                   </Tooltip>
                   <Button
                     variant="outlined"
-                    startIcon={<PrintIcon />}
+                    startIcon={isDownloadingPdf ? <CircularProgress size={18} /> : <PrintIcon />}
                     onClick={handlePrint}
+                    disabled={isDownloadingPdf}
                   >
                     {t('result.printResult')}
                   </Button>
-                </Stack>
-                <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap' }} useFlexGap>
                   <Button
                     variant="outlined"
                     startIcon={<ShareIcon />}
@@ -445,26 +468,73 @@ function ResultView({ quiz, submission, isQuizOwner }: ResultViewProps) {
                   >
                     {t('result.shareResult')}
                   </Button>
-                  <Button
-                    variant="text"
-                    startIcon={<HomeIcon />}
-                    onClick={handleHome}
-                  >
-                    {t('result.returnHome')}
-                  </Button>
                 </Stack>
               </Stack>
+              {pdfError && <Alert severity="error" sx={{ mt: 1.5 }}>{pdfError}</Alert>}
             </CardContent>
           </Card>
+
+          {isQuizOwner || settings?.showScore !== false ? (
+            <StatsBlock
+              total={summary.perQuestion.length}
+              correct={summary.correct}
+              wrong={summary.wrong}
+              skipped={summary.skipped}
+              accuracy={summary.percentage / 100}
+              timeUsedSeconds={submissionWithDuration.timeSpentSeconds ?? 0}
+            />
+          ) : null}
+
+          {isQuizOwner || settings?.showScore !== false ? (
+            <Grid container spacing={2}>
+              <Grid size={{ xs: 12, md: 5 }}>
+                <ScoreCircle
+                  percentage={submission.percentage ?? 0}
+                  passed={passed}
+                  score={submission.score ?? 0}
+                  total={summary.totalPoints}
+                />
+              </Grid>
+              <Grid size={{ xs: 12, md: 7 }}>
+                <PerformanceRadar
+                  difficulty={difficulties}
+                  accuracyOverall={stats.accuracy}
+                  participation={participation}
+                  timeUsedRatio={timeUsedRatio}
+                />
+              </Grid>
+              <Grid size={{ xs: 12 }}>
+                <BreakdownChart title={t('result.byDifficulty')} stats={difficulties} />
+              </Grid>
+            </Grid>
+          ) : null}
+
+          <CandidateSummaryCard
+            candidate={submission.candidate}
+            fieldsConfig={candidateFieldsConfig}
+          />
+
+          {isQuizOwner || settings?.showCorrectAnswers !== false ? (
+            <Card variant="outlined" sx={{ borderRadius: 3 }}>
+              <CardContent sx={{ p: { xs: 1.5, sm: 2.5 } }}>
+                <QuestionReviewAccordion
+                  results={summary.perQuestion}
+                  candidateAnswers={safeAnswers}
+                  showCorrectAnswers={isQuizOwner || !!settings?.showCorrectAnswers}
+                  showExplanations={isQuizOwner || !!settings?.showExplanations}
+                />
+              </CardContent>
+            </Card>
+          ) : null}
         </Stack>
       </Box>
 
       <Snackbar
-        open={Boolean(shareMessage)}
+        open={Boolean(feedbackMessage)}
         autoHideDuration={2500}
-        onClose={() => setShareMessage(null)}
+        onClose={() => setFeedbackMessage(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        message={shareMessage ?? ''}
+        message={feedbackMessage ?? ''}
       />
     </Box>
   );

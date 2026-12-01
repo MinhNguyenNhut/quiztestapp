@@ -28,7 +28,7 @@ export const StatsBlock = ({ total, correct, wrong, skipped, accuracy, timeUsedS
   const { t } = useTranslation();
 
   return (
-    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ flexWrap: "wrap" }} useFlexGap>
+    <Stack direction="row" spacing={2} sx={{ flexWrap: 'wrap' }} useFlexGap>
       <Box sx={{ flex: '1 1 140px' }}>
         <StatCard label={t('common.total')} value={total} icon={<QuizIcon />} />
       </Box>

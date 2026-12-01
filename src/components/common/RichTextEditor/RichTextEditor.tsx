@@ -156,27 +156,23 @@ function RichTextEditor({
     }, 250);
   }, []);
 
+  const restoreEditorSelection = useCallback(() => {
+    // Toolbar and modal focus can move the browser selection outside the editor.
+    const el = editorRef.current;
+    const saved = savedSelectionRef.current;
+    el?.focus();
+    if (!saved || !el?.contains(saved.commonAncestorContainer)) return;
+    const sel = window.getSelection();
+    if (!sel) return;
+    sel.removeAllRanges();
+    sel.addRange(saved.cloneRange());
+  }, []);
+
   const handleFormat = useCallback(
     (command: string, cmdValue?: string) => {
       if (disabled) return;
 
-      const el = editorRef.current;
-      // Read the saved selection BEFORE focus(): refocusing the contentEditable
-      // can make the browser re-report (and possibly collapse) the selection,
-      // and the selectionchange listener may then rewrite the ref before we
-      // get a chance to use it.
-      const saved = savedSelectionRef.current;
-      el?.focus();
-
-      // Focusing a contentEditable can reset the caret, so restore the last
-      // selection that was inside the editor.
-      if (saved && el?.contains(saved.commonAncestorContainer)) {
-        const sel = window.getSelection();
-        if (sel) {
-          sel.removeAllRanges();
-          sel.addRange(saved.cloneRange());
-        }
-      }
+      restoreEditorSelection();
 
       if (command === '__clearHighlight__') {
         clearHighlightInSelection();
@@ -194,15 +190,15 @@ function RichTextEditor({
       }
       handleInput();
     },
-    [disabled, handleInput],
+    [disabled, handleInput, restoreEditorSelection],
   );
 
   const handleImageInsert = useCallback((url: string, alt: string) => {
     if (disabled) return;
-    editorRef.current?.focus();
+    restoreEditorSelection();
     insertImage(url, alt);
     handleInput();
-  }, [disabled, handleInput]);
+  }, [disabled, handleInput, restoreEditorSelection]);
 
   const handleTableInsert = useCallback((rows: number, cols: number) => {
     if (disabled) return;
@@ -211,12 +207,12 @@ function RichTextEditor({
     handleInput();
   }, [disabled, handleInput]);
 
-  const handleFormulaInsert = useCallback((latex: string) => {
+  const handleFormulaInsert = useCallback((expression: string) => {
     if (disabled) return;
-    editorRef.current?.focus();
-    insertFormula(latex);
+    restoreEditorSelection();
+    insertFormula(expression);
     handleInput();
-  }, [disabled, handleInput]);
+  }, [disabled, handleInput, restoreEditorSelection]);
 
   const handleBlankInsert = useCallback(() => {
     if (disabled) return;

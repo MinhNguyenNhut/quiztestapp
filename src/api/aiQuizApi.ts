@@ -4,6 +4,30 @@ import { apiPost, HttpError } from './httpClient';
 export type AiQuizDifficulty = Difficulty | 'mixed';
 export type AiQuizLanguage = 'vi' | 'en';
 
+export interface AiQuizSourceImage {
+  pageNumber: number;
+  data: string;
+}
+
+export interface AiQuizSourcePage {
+  pageNumber: number;
+  text: string;
+  imageData?: string;
+}
+
+export interface AiQuizSourceImageRegion {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export type AiQuizGeneratedQuestion = QuestionFormValues & {
+  sourceImagePageNumber?: number;
+  sourceImageRegion?: AiQuizSourceImageRegion;
+  childQuestions?: AiQuizGeneratedQuestion[];
+};
+
 export interface GenerateAiQuizRequest {
   prompt: string;
   questionCount: number;
@@ -11,10 +35,14 @@ export interface GenerateAiQuizRequest {
   language: AiQuizLanguage;
   questionTypes: QuestionType[];
   sourceMaterial?: string;
+  sourceImages?: AiQuizSourceImage[];
+  sourcePages?: AiQuizSourcePage[];
+  autoExtractQuestions?: boolean;
 }
 
 export interface AiQuizGenerationResult extends Omit<QuizFormValues, 'questions'> {
-  questions: QuestionFormValues[];
+  questions: AiQuizGeneratedQuestion[];
+  additionalQuizzes?: AiQuizGenerationResult[];
 }
 
 export interface AiQuizRequestError {

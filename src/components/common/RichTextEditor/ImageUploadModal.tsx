@@ -12,6 +12,14 @@ import {
 import { useTranslation } from 'react-i18next';
 import ImageIcon from '@mui/icons-material/Image';
 
+const MAX_IMAGE_SIZE_BYTES = 2 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+]);
+
 interface ImageUploadModalProps {
   open: boolean;
   onClose: () => void;
@@ -24,6 +32,10 @@ export default function ImageUploadModal({ open, onClose, onInsert }: ImageUploa
   const [alt, setAlt] = useState('');
   const [previewUrl, setPreviewUrl] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileReaderRef = useRef<FileReader | null>(null);
+  const [uploadError, setUploadError] = useState<
+    'fileTooLarge' | 'unsupportedFileType' | 'fileReadFailed' | null
+  >(null);
 
   const handleInsert = () => {
     if (previewUrl.trim()) {
@@ -34,9 +46,13 @@ export default function ImageUploadModal({ open, onClose, onInsert }: ImageUploa
   };
 
   const reset = () => {
+    fileReaderRef.current?.abort();
+    fileReaderRef.current = null;
+    if (fileInputRef.current) fileInputRef.current.value = '';
     setUrl('');
     setAlt('');
     setPreviewUrl('');
+    setUploadError(null);
   };
 
   const handleClose = () => {
@@ -45,17 +61,56 @@ export default function ImageUploadModal({ open, onClose, onInsert }: ImageUploa
   };
 
   const handleUrlChange = (value: string) => {
+    fileReaderRef.current?.abort();
+    fileReaderRef.current = null;
+    setUploadError(null);
     setUrl(value);
     setPreviewUrl(value);
   };
 
   const handleFileSelect = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const objectUrl = URL.createObjectURL(file);
-      setPreviewUrl(objectUrl);
-      setUrl(objectUrl);
+    e.target.value = '';
+    fileReaderRef.current?.abort();
+    fileReaderRef.current = null;
+    if (!file) return;
+
+    setUploadError(null);
+    setUrl('');
+    setPreviewUrl('');
+    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+      setUploadError('unsupportedFileType');
+      return;
     }
+    if (file.size === 0) {
+      setUploadError('fileReadFailed');
+      return;
+    }
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+      setUploadError('fileTooLarge');
+      return;
+    }
+
+    const reader = new FileReader();
+    fileReaderRef.current = reader;
+    reader.onload = () => {
+      if (fileReaderRef.current !== reader) return;
+      fileReaderRef.current = null;
+      if (
+        typeof reader.result !== 'string' ||
+        !reader.result.startsWith(`data:${file.type};base64,`)
+      ) {
+        setUploadError('fileReadFailed');
+        return;
+      }
+      setPreviewUrl(reader.result);
+    };
+    reader.onerror = () => {
+      if (fileReaderRef.current !== reader) return;
+      fileReaderRef.current = null;
+      setUploadError('fileReadFailed');
+    };
+    reader.readAsDataURL(file);
   };
 
   return (
@@ -67,6 +122,9 @@ export default function ImageUploadModal({ open, onClose, onInsert }: ImageUploa
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2, mt: 1 }}>
           {t('richTextEditor.imageModal.description')}
+        </Typography>
+        <Typography variant="caption" color="text.secondary" sx={{ mb: 2, display: 'block' }}>
+          {t('richTextEditor.imageModal.storageNotice')}
         </Typography>
         <TextField
           autoFocus
@@ -101,7 +159,7 @@ export default function ImageUploadModal({ open, onClose, onInsert }: ImageUploa
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept="image/png,image/jpeg,image/gif,image/webp"
             hidden
             onChange={handleFileSelect}
           />
@@ -112,6 +170,11 @@ export default function ImageUploadModal({ open, onClose, onInsert }: ImageUploa
             {t('richTextEditor.imageModal.uploadFileTypes')}
           </Typography>
         </Box>
+        {uploadError && (
+          <Typography color="error" variant="body2" sx={{ mb: 2 }}>
+            {t(`richTextEditor.imageModal.${uploadError}`)}
+          </Typography>
+        )}
         <TextField
           fullWidth
           label={t('richTextEditor.imageModal.altLabel')}

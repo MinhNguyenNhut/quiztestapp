@@ -1,5 +1,6 @@
 {
   "title": "Quiz Preview",
+  "backToList": "Back to quiz list",
   "shuffleQuestions": "Shuffle Questions",
   "shuffleOptions": "Shuffle Options",
   "backwardNavigation": "Allow Backward Navigation",
@@ -7,5 +8,12 @@
   "passingScore": "Passing Score: {{score}}%",
   "startExam": "Start Exam",
   "editQuiz": "Edit Quiz",
-  "goHome": "Go Home"
+  "goHome": "Go Home",
+  "includeAnswerKey": "Include answer key",
+  "printPdf": "Print / Save as PDF",
+  "downloadWord": "Download Word",
+  "studentName": "Student name",
+  "date": "Date",
+  "answerKey": "Answer key",
+  "exportFailed": "Could not export this quiz. Please try again."
 }

@@ -1,6 +1,7 @@
 // utils.ts
 import type { RichTextContent } from '../../../types/index.ts';
 import type { BlankDefinition } from '../../../types/index.ts';
+import { formatMathExpression } from './mathFormat.ts';
 
 // ---------------------------------------------------------------------------
 // Deprecated-API quarantine helpers
@@ -128,7 +129,13 @@ export function parseEditorContent(
 ): RichTextContent {
   if (!container) return { html: '', text: '' };
   const html = container.innerHTML;
-  const text = (container.textContent || '').replace(/\u200B/g, '');
+  const textContainer = container.cloneNode(true) as HTMLDivElement;
+  textContainer.querySelectorAll<HTMLElement>('[data-math-expression]').forEach((formula) => {
+    formula.replaceWith(
+      document.createTextNode(formula.dataset.mathExpression ?? ''),
+    );
+  });
+  const text = (textContainer.textContent || '').replace(/\u200B/g, '');
   const blanks = extractBlanksFromHtml(html);
   return { html, text, blanks: blanks.length > 0 ? blanks : undefined };
 }
@@ -200,13 +207,13 @@ export function insertImage(url: string, alt: string = ''): void {
   }
 }
 
-export function insertFormula(latex: string): void {
+export function insertFormula(expression: string): void {
   const span = document.createElement('span');
-  span.className = 'math-formula';
-  span.dataset.latex = latex;
+  span.className = 'math-expression';
+  span.dataset.mathExpression = expression;
   span.style.cssText =
-    'display:inline-block;background:#f3f4f6;border:1px solid #e5e7eb;border-radius:6px;padding:4px 12px;margin:0 4px;font-family:monospace;font-size:1.1em;';
-  span.textContent = latex;
+    'display:inline-block;background:#f3f4f6;border:1px solid #e5e7eb;border-radius:6px;padding:4px 8px;margin:0 4px;font-size:1.1em;';
+  span.innerHTML = formatMathExpression(expression);
   const sel = window.getSelection();
   if (sel && sel.rangeCount) {
     const range = sel.getRangeAt(0);

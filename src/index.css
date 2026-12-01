@@ -13,3 +13,112 @@ body,
 #root {
   height: 100%;
 }
+
+.quiz-paper-print {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 18mm;
+  }
+
+  html,
+  body,
+  #root {
+    height: auto;
+    min-height: 0;
+  }
+
+  .quiz-preview-screen {
+    display: none !important;
+  }
+
+  .quiz-paper-print {
+    display: block !important;
+    padding: 0;
+    color: #111;
+    font-family: Arial, sans-serif;
+    font-size: 11pt;
+    line-height: 1.5;
+  }
+
+  .quiz-paper-header {
+    margin-bottom: 24px;
+    border-bottom: 1px solid #888;
+    padding-bottom: 12px;
+  }
+
+  .quiz-paper-header h1 {
+    margin: 0 0 8px;
+    font-size: 20pt;
+  }
+
+  .quiz-paper-identification {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    margin-top: 20px;
+  }
+
+  .quiz-paper-question {
+    margin: 0 0 20px;
+    break-inside: avoid;
+  }
+
+  .quiz-paper-prompt {
+    margin-bottom: 8px;
+  }
+
+  .quiz-paper-prompt img,
+  .quiz-paper-passage img {
+    max-width: 100%;
+    height: auto;
+  }
+
+  .quiz-paper-passage {
+    margin: 10px 0;
+    border-left: 2px solid #888;
+    padding-left: 12px;
+  }
+
+  .quiz-paper-options {
+    margin: 8px 0 8px 24px;
+    padding: 0;
+    list-style: none;
+  }
+
+  .quiz-paper-options li {
+    margin: 4px 0;
+  }
+
+  .quiz-paper-option-marker {
+    display: inline-block;
+    min-width: 30px;
+  }
+
+  .quiz-paper-writing-lines {
+    height: 4.5rem;
+    margin: 10px 0;
+    background: repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent 1.35rem,
+      #aaa 1.4rem,
+      #aaa calc(1.4rem + 1px)
+    );
+  }
+
+  .quiz-paper-writing-lines.essay {
+    height: 9rem;
+  }
+
+  .quiz-paper-answer {
+    color: #333;
+    font-style: italic;
+  }
+
+  .quiz-paper-key {
+    break-before: page;
+  }
+}

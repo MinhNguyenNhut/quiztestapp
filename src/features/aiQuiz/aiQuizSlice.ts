@@ -30,8 +30,21 @@ const aiQuizSlice = createSlice({
   name: 'aiQuiz',
   initialState,
   reducers: {
-    removeGeneratedQuestion(state, action: PayloadAction<number>) {
-      state.generated?.questions.splice(action.payload, 1);
+    setGeneratedQuiz(state, action: PayloadAction<AiQuizGenerationResult>) {
+      state.generated = action.payload;
+      state.isGenerating = false;
+      state.error = null;
+    },
+    removeGeneratedQuestion(
+      state,
+      action: PayloadAction<{ quizIndex: number; questionIndex: number }>,
+    ) {
+      const { quizIndex, questionIndex } = action.payload;
+      const quiz =
+        quizIndex === 0
+          ? state.generated
+          : state.generated?.additionalQuizzes?.[quizIndex - 1];
+      quiz?.questions.splice(questionIndex, 1);
     },
     clearGeneratedQuiz(state) {
       state.generated = null;
@@ -59,5 +72,9 @@ const aiQuizSlice = createSlice({
   },
 });
 
-export const { removeGeneratedQuestion, clearGeneratedQuiz } = aiQuizSlice.actions;
+export const {
+  setGeneratedQuiz,
+  removeGeneratedQuestion,
+  clearGeneratedQuiz,
+} = aiQuizSlice.actions;
 export default aiQuizSlice.reducer;
