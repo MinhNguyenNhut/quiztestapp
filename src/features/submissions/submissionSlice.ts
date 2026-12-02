@@ -1,5 +1,5 @@
 import { createSlice, createAsyncThunk, type PayloadAction } from '@reduxjs/toolkit';
-import type { Submission, SubmissionCompletionStatus } from '../../types/submission';
+import type { Submission } from '../../types/submission';
 import type { AnyAnswer } from '../../types/answer';
 import type { CandidateFormValues } from '../../types/candidate';
 import { submissionApi } from '../../api/submissionApi.ts';
@@ -102,13 +102,16 @@ export const toggleBookmark = createAsyncThunk<
 /** POST /api/submissions/:id/submit */
 export const submitSubmission = createAsyncThunk<
   Submission,
-  { submissionId: string; status: SubmissionCompletionStatus; timeSpentSeconds?: number },
+  { submissionId: string; timeSpentSeconds?: number },
   { rejectValue: string }
 >(
   'submissions/submit',
-  async ({ submissionId, status, timeSpentSeconds }, { rejectWithValue }) => {
+  async ({ submissionId, timeSpentSeconds }, { rejectWithValue }) => {
     try {
-      const submission = await submissionApi.submit(submissionId, { status, timeSpentSeconds });
+      const submission = await submissionApi.submit(submissionId, { timeSpentSeconds });
+      if (submission.status === 'in_progress') {
+        return rejectWithValue('SUBMISSION_STATUS_NOT_CONFIRMED');
+      }
       return {
         ...submission,
         timeSpentSeconds: timeSpentSeconds ?? submission.timeSpentSeconds,

@@ -9,7 +9,7 @@
  */
 import type { AnyAnswer } from '../types/answer';
 import type { CandidateFormValues } from '../types/candidate';
-import type { Submission, SubmissionCompletionStatus } from '../types/submission';
+import type { Submission } from '../types/submission';
 import { apiDelete, apiGet, apiPatch, apiPost } from './httpClient';
 
 export interface CreateSubmissionPayload {
@@ -44,7 +44,7 @@ export const submissionApi = {
     apiPatch<Submission>(`/api/submissions/${id}/bookmark`, { questionId }, { withAuth: false }),
 
   /** POST /api/submissions/:id/submit — anonymous. */
-  submit: (id: string, payload: { status: SubmissionCompletionStatus; timeSpentSeconds?: number }) =>
+  submit: (id: string, payload: { timeSpentSeconds?: number }) =>
     apiPost<Submission>(`/api/submissions/${id}/submit`, payload, { withAuth: false }),
 
   remove: (id: string) =>

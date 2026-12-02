@@ -2,7 +2,6 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { AnyAnswer, Answer } from '../../types/answer';
 import { isAnswered } from '../../types/answer';
 import type { Question } from '../../types/quiz';
-import type { SubmissionCompletionStatus } from '../../types/submission';
 import { createSubmission, saveAnswer, submitSubmission } from '../submissions/submissionSlice.ts';
 
 export type AutoSaveStatus = 'idle' | 'saving' | 'saved' | 'error';
@@ -170,7 +169,6 @@ const examSlice = createSlice({
     },
     expireTimer(state) {
       state.remainingSeconds = 0;
-      state.isSubmitted = true;
     },
     setAutoSaveStatus(state, action: PayloadAction<AutoSaveStatus>) {
       state.autoSaveStatus = action.payload;
@@ -180,9 +178,6 @@ const examSlice = createSlice({
     },
     setReviewMode(state, action: PayloadAction<boolean>) {
       state.reviewMode = action.payload;
-    },
-    submitSession(state, _action: PayloadAction<SubmissionCompletionStatus>) {
-      state.isSubmitted = true;
     },
     /** Replace the whole session (used by the auto-save rehydrate on mount). */
     hydrateSession(_state, action: PayloadAction<ExamSessionState>) {
@@ -232,7 +227,6 @@ export const {
   setAutoSaveStatus,
   toggleFullscreen,
   setReviewMode,
-  submitSession,
   hydrateSession,
   resetSession,
 } = examSlice.actions;

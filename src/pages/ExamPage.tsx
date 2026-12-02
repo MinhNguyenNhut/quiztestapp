@@ -24,14 +24,19 @@ import {
   previousQuestion,
   resetSession,
   setAutoSaveStatus,
-  submitSession,
   tickTimer,
   toggleFlag,
 } from '../features/exam/examSlice';
-import { createSubmission, fetchSubmission, saveAnswer } from '../features/submissions/submissionSlice';
+import {
+  createSubmission,
+  fetchSubmission,
+  saveAnswer,
+  submitSubmission,
+} from '../features/submissions/submissionSlice';
+import { flushPendingAnswerSaves } from '../features/exam/examMiddleware';
 import { fetchQuizById } from '../features/quiz/quizSlice';
 import type { ExamSessionState } from '../features/exam/examSlice';
-import type { Quiz, Submission, SubmissionCompletionStatus } from '../types';
+import type { Quiz, Submission } from '../types';
 import { useFullscreen } from '../shared/hooks/useFullscreen';
 import { useNetworkStatus } from '../shared/hooks/useNetworkStatus';
 import { useKeyboardShortcuts } from '../shared/hooks/useKeyboardShortcuts';
@@ -221,16 +226,23 @@ export default function ExamPage() {
   ]);
 
   const finalizeSubmission = useCallback(
-    async (status: SubmissionCompletionStatus = 'submitted') => {
-      if (!quiz) return;
-      if (!sessionStartedAt || !sessionQuizId) return;
+    async () => {
+      if (!quiz || !sessionStartedAt || !sessionQuizId) {
+        throw new Error(t('exam.submitUnavailable'));
+      }
       if (!submissionId || submissionQuizId !== quiz.id) {
-        return;
+        throw new Error(t('exam.submitUnavailable'));
       }
 
-      // Mark the session submitted locally; the exam listener middleware
-      // hears `submitSession` and POSTs submit, then records the result.
-      dispatch(submitSession(status));
+      const timeSpentSeconds = Math.floor(
+        (Date.now() - new Date(sessionStartedAt).getTime()) / 1000,
+      );
+      await flushPendingAnswerSaves(submissionId, dispatch);
+
+      await dispatch(
+        submitSubmission({ submissionId, timeSpentSeconds }),
+      ).unwrap();
+
       try {
         const session = getExamSession(store.getState());
         sessionStorage.setItem(
@@ -243,7 +255,7 @@ export default function ExamPage() {
       }
       navigate(`/quiz/${quiz.id}/result/${submissionId}`, { replace: true });
     },
-    [dispatch, navigate, quiz, sessionStartedAt, sessionQuizId, submissionId, submissionQuizId]
+    [dispatch, navigate, quiz, sessionStartedAt, sessionQuizId, submissionId, submissionQuizId, t]
   );
 
   if (!quiz) {
@@ -331,7 +343,7 @@ export default function ExamPage() {
 
 interface ExamViewProps {
   quiz: Quiz;
-  onSubmit: (status?: SubmissionCompletionStatus) => void;
+  onSubmit: () => Promise<void>;
 }
 
 function ExamView({ quiz, onSubmit }: ExamViewProps) {
@@ -343,6 +355,8 @@ function ExamView({ quiz, onSubmit }: ExamViewProps) {
   const flags = useAppSelector((state) => state.exam.flags);
   const questionIds = useAppSelector((state) => state.exam.questionIds);
   const remainingSeconds = useAppSelector((state) => state.exam.remainingSeconds);
+  const startedAt = useAppSelector((state) => state.exam.startedAt);
+  const durationSeconds = useAppSelector((state) => state.exam.durationSeconds);
   const isSubmitted = useAppSelector((state) => state.exam.isSubmitted);
   const quizId = useAppSelector((state) => state.exam.quizId);
   const candidate = useAppSelector((state) => state.exam.candidate);
@@ -351,6 +365,7 @@ function ExamView({ quiz, onSubmit }: ExamViewProps) {
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const submissionAttemptRef = useRef(false);
   const fullscreen = useFullscreen();
   const online = useNetworkStatus();
 
@@ -384,16 +399,44 @@ function ExamView({ quiz, onSubmit }: ExamViewProps) {
   // Check if unlimited time is enabled
   const isUnlimitedTime = isQuizUnlimitedTime(quiz);
 
+  const attemptSubmission = useCallback(
+    () => {
+      if (submissionAttemptRef.current) return;
+      submissionAttemptRef.current = true;
+      setErrorMessage(null);
+      void onSubmit()
+        .catch((error: unknown) => {
+          setErrorMessage(
+            error === 'SUBMISSION_STATUS_NOT_CONFIRMED'
+              ? t('exam.submitStatusNotConfirmed')
+              : error instanceof Error
+                ? error.message
+                : typeof error === 'string' && error.length > 0
+                  ? error
+                  : t('exam.submitFailed'),
+          );
+        })
+        .finally(() => {
+          submissionAttemptRef.current = false;
+        });
+    },
+    [onSubmit, t],
+  );
+
   useEffect(() => {
-    // If unlimited time is enabled, don't start the timer
-    if (isUnlimitedTime) return;
+    if (isUnlimitedTime || !startedAt) return;
     if (isSubmitted) return;
-    if (remainingSeconds <= 0) return;
-    const id = window.setInterval(() => {
-      dispatch(tickTimer(Math.max(0, remainingSeconds - 1)));
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [dispatch, remainingSeconds, isSubmitted, isUnlimitedTime]);
+    const updateRemainingTime = () => {
+      const startTime = new Date(startedAt).getTime();
+      if (!Number.isFinite(startTime)) return;
+      const elapsedSeconds = Math.max(0, Math.floor((Date.now() - startTime) / 1000));
+      dispatch(tickTimer(Math.max(0, durationSeconds - elapsedSeconds)));
+    };
+
+    updateRemainingTime();
+    const intervalId = window.setInterval(updateRemainingTime, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [dispatch, durationSeconds, startedAt, isSubmitted, isUnlimitedTime]);
 
   useEffect(() => {
     // If unlimited time is enabled, don't expire the timer
@@ -401,8 +444,8 @@ function ExamView({ quiz, onSubmit }: ExamViewProps) {
     if (isSubmitted) return;
     if (remainingSeconds > 0) return;
     dispatch(expireTimer());
-    onSubmit('expired');
-  }, [dispatch, remainingSeconds, isSubmitted, onSubmit, isUnlimitedTime]);
+    attemptSubmission();
+  }, [dispatch, remainingSeconds, isSubmitted, attemptSubmission, isUnlimitedTime]);
 
   const questionSummaries = useMemo(
     () => orderedQuestions.map(({ id, title }) => ({ id, title })),
@@ -439,8 +482,8 @@ function ExamView({ quiz, onSubmit }: ExamViewProps) {
   const handleSubmit = useCallback(() => setConfirmOpen(true), []);
   const handleConfirmSubmit = useCallback(() => {
     setConfirmOpen(false);
-    onSubmit();
-  }, [onSubmit]);
+    attemptSubmission();
+  }, [attemptSubmission]);
 
   const handleSaveNow = useCallback(() => {
     try {
