@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, Link as RouterLink } from 'react-router-dom';
@@ -30,6 +30,16 @@ export default function LoginPage() {
   const status = useAppSelector(getAuthStatus);
   const error = useAppSelector(getAuthError);
   const [showPassword, setShowPassword] = useState(false);
+  useEffect(() => {
+    dispatch(clearAuthError());
+  }, [dispatch]);
+
+  const normalizedError = error?.trim().toLowerCase();
+  const displayedError = normalizedError === 'invalid credentials'
+    ? t('login.invalidCredentials')
+    : normalizedError?.includes('password must be longer than or equal to 6 characters')
+      ? t('login.passwordMinLength')
+      : error;
 
   const {
     control,
@@ -60,14 +70,14 @@ export default function LoginPage() {
       subtitle={t('login.subtitle')}
     >
       <Box sx={authPanelSx}>
-        {error && (
+        {displayedError && (
           <Alert
             severity="error"
             variant="filled"
             sx={{ mb: 3, borderRadius: 2.5 }}
             onClose={() => dispatch(clearAuthError())}
           >
-            {error}
+            {displayedError}
           </Alert>
         )}
 
@@ -100,7 +110,10 @@ export default function LoginPage() {
             <Controller
               name="password"
               control={control}
-              rules={{ required: t('login.passwordRequired') }}
+              rules={{
+                required: t('login.passwordRequired'),
+                minLength: { value: 6, message: t('login.passwordMinLength') },
+              }}
               render={({ field }) => (
                 <TextField
                   {...field}

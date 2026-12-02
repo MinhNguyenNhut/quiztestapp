@@ -7,6 +7,7 @@ import type { CandidateFormValues } from './candidate';
 import type { AnyAnswer } from './answer';
 
 export type SubmissionStatus = 'in_progress' | 'submitted' | 'expired' | 'graded';
+export type SubmissionCompletionStatus = Extract<SubmissionStatus, 'submitted' | 'expired'>;
 
 export interface Submission {
   id: string;

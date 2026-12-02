@@ -1,4 +1,8 @@
-import { Alert, Box, Tabs, Tab, CircularProgress } from '@mui/material';
+import { Alert, Box, Tabs, Tab, CircularProgress, Paper, Stack, Typography } from '@mui/material';
+import QuizOutlinedIcon from '@mui/icons-material/QuizOutlined';
+import QuizIcon from '@mui/icons-material/Quiz';
+import PersonIcon from '@mui/icons-material/Person';
+import SettingsIcon from '@mui/icons-material/Settings';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useParams } from 'react-router-dom';
@@ -218,18 +222,101 @@ function QuizEditorContent({ id }: { id: string | undefined }) {
   }
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      <Tabs
-        value={tabValue}
-        onChange={(_, newValue) => setTabValue(newValue)}
-        sx={{ borderBottom: 1, borderColor: 'divider' }}
+    <Box
+      sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100%',
+        minHeight: 0,
+        gap: { xs: 1, sm: 1.5 },
+        px: { xs: 1, sm: 2, lg: 2.5 },
+        py: { xs: 1, sm: 1.5 },
+        bgcolor: 'background.default',
+      }}
+    >
+      <Stack
+        direction={{ xs: 'column', md: 'row' }}
+        spacing={{ xs: 1, md: 2 }}
+        sx={{
+          minWidth: 0,
+          flexShrink: 0,
+          alignItems: { xs: 'stretch', md: 'center' },
+          justifyContent: 'space-between',
+        }}
       >
-        <Tab label={t('quizEditor.tabQuestions')} id="tab-0" aria-controls="tabpanel-0" />
-        <Tab label={t('quizEditor.tabCandidateFields')} id="tab-1" aria-controls="tabpanel-1" />
-        <Tab label={t('quizEditor.tabSettings')} id="tab-2" aria-controls="tabpanel-2" />
-      </Tabs>
+        <Stack
+          direction="row"
+          spacing={1.25}
+          sx={{ minWidth: 0, alignItems: 'center' }}
+        >
+          <Box
+            sx={{
+              width: 40,
+              height: 40,
+              display: 'grid',
+              placeItems: 'center',
+              flexShrink: 0,
+              borderRadius: 2,
+              color: 'primary.main',
+              bgcolor: 'action.selected',
+            }}
+          >
+            <QuizOutlinedIcon />
+          </Box>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography
+              variant="overline"
+              color="text.secondary"
+              sx={{ display: 'block', fontWeight: 700, lineHeight: 1.15 }}
+            >
+              {t('quizEditor.title')}
+            </Typography>
+            <Typography variant="h6" noWrap sx={{ fontWeight: 700, lineHeight: 1.3 }}>
+              {quiz?.title || t('quizEditor.newQuiz')}
+            </Typography>
+          </Box>
+        </Stack>
 
-      <Box sx={{ flex: 1, display: 'flex', minHeight: 0 }}>
+        <Tabs
+          value={tabValue}
+          onChange={(_, newValue) => setTabValue(newValue)}
+          variant="scrollable"
+          scrollButtons="auto"
+          aria-label={t('quizEditor.title')}
+          sx={{
+            width: { xs: '100%', md: 'auto' },
+            minHeight: 44,
+            flexShrink: 0,
+            '& .MuiTabs-indicator': { height: 2.5, borderRadius: 2 },
+            '& .MuiTab-root': {
+              minHeight: 44,
+              minWidth: { xs: 120, sm: 140 },
+              px: { xs: 1, sm: 1.5 },
+              fontWeight: 600,
+              textTransform: 'none',
+              color: 'text.secondary',
+              '&.Mui-selected': { color: 'primary.main' },
+            },
+          }}
+        >
+          <Tab icon={<QuizIcon />} iconPosition="start" label={t('quizEditor.tabQuestions')} id="tab-0" aria-controls="tabpanel-0" />
+          <Tab icon={<PersonIcon />} iconPosition="start" label={t('quizEditor.tabCandidateFields')} id="tab-1" aria-controls="tabpanel-1" />
+          <Tab icon={<SettingsIcon />} iconPosition="start" label={t('quizEditor.tabSettings')} id="tab-2" aria-controls="tabpanel-2" />
+        </Tabs>
+      </Stack>
+
+      <Paper
+        variant="outlined"
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          overflow: 'hidden',
+          borderRadius: 2.5,
+          bgcolor: 'background.paper',
+        }}
+      >
         <TabPanel value={tabValue} index={0}>
           {id && quizWithQuestions && defaultFormValues ? (
             <QuestionBuilder
@@ -277,7 +364,7 @@ function QuizEditorContent({ id }: { id: string | undefined }) {
             />
           )}
         </TabPanel>
-      </Box>
+      </Paper>
     </Box>
   );
 }

@@ -5,6 +5,7 @@ import {
   Alert,
   Box,
   Button,
+  CircularProgress,
   Grid,
   Snackbar,
   useMediaQuery,
@@ -15,8 +16,10 @@ import { isQuizUnlimitedTime } from '../types/quiz';
 import {
   clearAnswer,
   expireTimer,
+  EXAM_SESSION_STORAGE_KEY_PREFIX,
   getExamSession,
   goToQuestion,
+  hydrateSession,
   nextQuestion,
   previousQuestion,
   resetSession,
@@ -25,8 +28,10 @@ import {
   tickTimer,
   toggleFlag,
 } from '../features/exam/examSlice';
-import { createSubmission } from '../features/submissions/submissionSlice';
-import type { Quiz, Submission } from '../types';
+import { createSubmission, fetchSubmission, saveAnswer } from '../features/submissions/submissionSlice';
+import { fetchQuizById } from '../features/quiz/quizSlice';
+import type { ExamSessionState } from '../features/exam/examSlice';
+import type { Quiz, Submission, SubmissionCompletionStatus } from '../types';
 import { useFullscreen } from '../shared/hooks/useFullscreen';
 import { useNetworkStatus } from '../shared/hooks/useNetworkStatus';
 import { useKeyboardShortcuts } from '../shared/hooks/useKeyboardShortcuts';
@@ -41,8 +46,6 @@ import { ProgressCard } from '../components/exam/ProgressCard';
 import { CandidateMiniCard } from '../components/exam/CandidateMiniCard';
 import ConfirmDialog from '../components/common/ConfirmDialog/ConfirmDialog';
 
-const AUTOSAVE_KEY_PREFIX = 'exam-session-';
-
 export default function ExamPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -53,40 +56,172 @@ export default function ExamPage() {
   const sessionQuizId = useAppSelector((state) => state.exam.quizId);
   const sessionCandidate = useAppSelector((state) => state.exam.candidate);
   const sessionStartedAt = useAppSelector((state) => state.exam.startedAt);
+  const sessionIsSubmitted = useAppSelector((state) => state.exam.isSubmitted);
+  const sessionSubmissionId = useAppSelector((state) => state.exam.submissionId);
   const submissionId = useAppSelector((state) => state.submission.current?.id ?? null);
   const submissionQuizId = useAppSelector((state) => state.submission.current?.quizId ?? null);
+  const submissionStatus = useAppSelector((state) => state.submission.current?.status ?? null);
+  const [quizLoadError, setQuizLoadError] = useState<{ quizId: string; message: string } | null>(null);
+  const [restoreError, setRestoreError] = useState<{ quizId: string; message: string } | null>(null);
+  const [restoredQuizId, setRestoredQuizId] = useState<string | null>(null);
+  const submissionRequestedForId = useRef<string | null>(null);
 
   const quiz: Quiz | null = useMemo(
     () => quizzes.find((q) => q.id === id) ?? null,
     [quizzes, id]
   );
 
-  const submissionRequestedRef = useRef(false);
+  useEffect(() => {
+    if (!id || quiz) return;
+    let active = true;
+    void dispatch(fetchQuizById(id))
+      .unwrap()
+      .catch((error: unknown) => {
+        if (active) {
+          setQuizLoadError({
+            quizId: id,
+            message: error instanceof Error ? error.message : t('errors.quizNotFound'),
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [dispatch, id, quiz, t]);
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      if (sessionQuizId === id && sessionStartedAt) {
+        setRestoredQuizId(id);
+        return;
+      }
+
+      try {
+        const savedSession = sessionStorage.getItem(EXAM_SESSION_STORAGE_KEY_PREFIX + id);
+        if (savedSession) {
+          const parsed: unknown = JSON.parse(savedSession);
+          if (!isStoredExamSession(parsed, id)) {
+            throw new Error(t('exam.restoreFailed'));
+          }
+          dispatch(
+            hydrateSession({
+              ...parsed,
+              submissionId: parsed.submissionId ?? null,
+              autoSaveStatus: 'idle',
+            }),
+          );
+        }
+      } catch (error) {
+        setRestoreError({
+          quizId: id,
+          message: error instanceof Error ? error.message : t('exam.restoreFailed'),
+        });
+      } finally {
+        setRestoredQuizId(id);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [dispatch, id, sessionQuizId, sessionStartedAt, t]);
+
+  useEffect(() => {
+    if (!id || restoredQuizId !== id || !sessionSubmissionId) return;
+    if (submissionId === sessionSubmissionId && submissionQuizId === id) return;
+    if (submissionRequestedForId.current === sessionSubmissionId) return;
+
+    submissionRequestedForId.current = sessionSubmissionId;
+    void dispatch(fetchSubmission(sessionSubmissionId))
+      .unwrap()
+      .then((submission) => {
+        if (submission.id !== sessionSubmissionId || submission.quizId !== id) {
+          throw new Error(t('exam.restoreFailed'));
+        }
+      })
+      .catch((error: unknown) => {
+        setRestoreError({
+          quizId: id,
+          message: error instanceof Error ? error.message : t('exam.restoreFailed'),
+        });
+      });
+  }, [dispatch, id, restoredQuizId, sessionSubmissionId, submissionId, submissionQuizId, t]);
 
   useEffect(() => {
     if (!quiz) return;
+    if (restoredQuizId !== quiz.id || restoreError?.quizId === quiz.id) return;
     if (sessionQuizId !== quiz.id) return;
     if (submissionId && submissionQuizId === quiz.id) return;
-    if (submissionRequestedRef.current) return;
+    if (sessionSubmissionId) return;
+    if (submissionRequestedForId.current === quiz.id) return;
 
-    submissionRequestedRef.current = true;
-    void dispatch(
-      createSubmission({
+    submissionRequestedForId.current = quiz.id;
+    void dispatch(createSubmission({
         quizId: sessionQuizId,
         candidate: (sessionCandidate ?? {}) as Submission['candidate'],
-      }),
-    );
-  }, [dispatch, quiz, sessionQuizId, sessionCandidate, submissionId, submissionQuizId]);
+      }))
+      .unwrap()
+      .then(async (submission) => {
+        try {
+          const currentSession = getExamSession(store.getState());
+          if (currentSession.quizId !== quiz.id) return;
+          sessionStorage.setItem(
+            EXAM_SESSION_STORAGE_KEY_PREFIX + quiz.id,
+            JSON.stringify({ ...currentSession, autoSaveStatus: 'idle' }),
+          );
+        } catch (error) {
+          console.error('Unable to persist the exam session:', error);
+          dispatch(setAutoSaveStatus('error'));
+        }
+
+        const savedAnswers = store.getState().exam.answers;
+        const answerWrites = Object.entries(savedAnswers).flatMap(([questionId, value]) =>
+          value
+            ? [dispatch(saveAnswer({ submissionId: submission.id, questionId, value })).unwrap()]
+            : [],
+        );
+        await Promise.all(answerWrites);
+      })
+      .catch((error: unknown) => {
+        console.error('Unable to create or restore the exam submission:', error);
+        setRestoreError({
+          quizId: quiz.id,
+          message:
+            typeof error === 'string'
+              ? error
+              : error instanceof Error
+                ? error.message
+                : t('exam.restoreFailed'),
+        });
+      });
+  }, [dispatch, quiz, restoredQuizId, restoreError, sessionQuizId, sessionCandidate, sessionSubmissionId, submissionId, submissionQuizId, t]);
 
   useEffect(() => {
-    if (!quiz) return;
+    if (!quiz || restoredQuizId !== quiz.id || restoreError?.quizId === quiz.id) return;
     if (sessionQuizId === quiz.id) return;
     navigate(`/quiz/${quiz.id}/candidate`, { replace: true });
-  }, [quiz, sessionQuizId, navigate]);
+  }, [quiz, restoredQuizId, restoreError, sessionQuizId, navigate]);
+
+  useEffect(() => {
+    if (!quiz || restoredQuizId !== quiz.id || sessionQuizId !== quiz.id) return;
+    if (!submissionId || submissionQuizId !== quiz.id) return;
+    if (!sessionIsSubmitted && submissionStatus === 'in_progress') return;
+    navigate(`/quiz/${quiz.id}/result/${submissionId}`);
+  }, [
+    navigate,
+    quiz,
+    restoredQuizId,
+    sessionQuizId,
+    sessionIsSubmitted,
+    submissionId,
+    submissionQuizId,
+    submissionStatus,
+  ]);
 
   const finalizeSubmission = useCallback(
-    async (statusOverride?: Submission['status']) => {
-      void statusOverride;
+    async (status: SubmissionCompletionStatus = 'submitted') => {
       if (!quiz) return;
       if (!sessionStartedAt || !sessionQuizId) return;
       if (!submissionId || submissionQuizId !== quiz.id) {
@@ -95,25 +230,90 @@ export default function ExamPage() {
 
       // Mark the session submitted locally; the exam listener middleware
       // hears `submitSession` and POSTs submit, then records the result.
-      dispatch(submitSession());
+      dispatch(submitSession(status));
+      try {
+        const session = getExamSession(store.getState());
+        sessionStorage.setItem(
+          EXAM_SESSION_STORAGE_KEY_PREFIX + quiz.id,
+          JSON.stringify({ ...session, autoSaveStatus: 'idle' }),
+        );
+      } catch (error) {
+        console.error('Unable to persist the completed exam session:', error);
+        dispatch(setAutoSaveStatus('error'));
+      }
       navigate(`/quiz/${quiz.id}/result/${submissionId}`, { replace: true });
     },
     [dispatch, navigate, quiz, sessionStartedAt, sessionQuizId, submissionId, submissionQuizId]
   );
 
   if (!quiz) {
+    if (!id || quizLoadError?.quizId === id) {
+      return (
+        <Box sx={{ p: 4, maxWidth: 600, mx: 'auto' }}>
+          <Alert
+            severity="error"
+            action={
+              <Button color="inherit" size="small" onClick={() => navigate('/')}>
+                {t('common.goHome')}
+              </Button>
+            }
+          >
+            {quizLoadError?.message ?? t('errors.quizNotFound')}
+          </Alert>
+        </Box>
+      );
+    }
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (restoreError?.quizId === quiz.id) {
     return (
       <Box sx={{ p: 4, maxWidth: 600, mx: 'auto' }}>
         <Alert
           severity="error"
           action={
-            <Button color="inherit" size="small" onClick={() => navigate('/')}>
-              {t('common.goHome')}
+            <Button color="inherit" size="small" onClick={() => navigate(`/quiz/${quiz.id}/candidate`)}>
+              {t('exam.goBack')}
             </Button>
           }
         >
-          {t('errors.quizNotFound')}
+          {restoreError.message}
         </Alert>
+      </Box>
+    );
+  }
+
+  if (restoredQuizId !== quiz.id) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (
+    sessionSubmissionId &&
+    (submissionId !== sessionSubmissionId || submissionQuizId !== quiz.id)
+  ) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
+        <CircularProgress />
+      </Box>
+    );
+  }
+
+  if (
+    submissionId &&
+    submissionQuizId === quiz.id &&
+    (sessionIsSubmitted || submissionStatus !== 'in_progress')
+  ) {
+    return (
+      <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
+        <CircularProgress />
       </Box>
     );
   }
@@ -131,7 +331,7 @@ export default function ExamPage() {
 
 interface ExamViewProps {
   quiz: Quiz;
-  onSubmit: (statusOverride?: Submission['status']) => void;
+  onSubmit: (status?: SubmissionCompletionStatus) => void;
 }
 
 function ExamView({ quiz, onSubmit }: ExamViewProps) {
@@ -141,6 +341,7 @@ function ExamView({ quiz, onSubmit }: ExamViewProps) {
   const currentIndex = useAppSelector((state) => state.exam.currentIndex);
   const answeredCount = useAppSelector((state) => state.exam.answeredCount);
   const flags = useAppSelector((state) => state.exam.flags);
+  const questionIds = useAppSelector((state) => state.exam.questionIds);
   const remainingSeconds = useAppSelector((state) => state.exam.remainingSeconds);
   const isSubmitted = useAppSelector((state) => state.exam.isSubmitted);
   const quizId = useAppSelector((state) => state.exam.quizId);
@@ -156,9 +357,21 @@ function ExamView({ quiz, onSubmit }: ExamViewProps) {
   // Get quiz settings
   const settings = quiz.settings;
 
+  const orderedQuestions = useMemo(() => {
+    const questionsById = new Map(quiz.questions.map((item) => [item.id, item]));
+    const restoredQuestions = questionIds
+      .map((questionId) => questionsById.get(questionId))
+      .filter((item): item is Quiz['questions'][number] => item !== undefined);
+    const includedIds = new Set(restoredQuestions.map((item) => item.id));
+    return [
+      ...restoredQuestions,
+      ...quiz.questions.filter((item) => !includedIds.has(item.id)),
+    ];
+  }, [quiz.questions, questionIds]);
+
   const question = useMemo(
-    () => quiz.questions[currentIndex] ?? null,
-    [quiz.questions, currentIndex]
+    () => orderedQuestions[currentIndex] ?? null,
+    [orderedQuestions, currentIndex]
   );
 
   const remaining = quiz.questions.length - answeredCount;
@@ -192,8 +405,8 @@ function ExamView({ quiz, onSubmit }: ExamViewProps) {
   }, [dispatch, remainingSeconds, isSubmitted, onSubmit, isUnlimitedTime]);
 
   const questionSummaries = useMemo(
-    () => quiz.questions.map(({ id, title }) => ({ id, title })),
-    [quiz.questions]
+    () => orderedQuestions.map(({ id, title }) => ({ id, title })),
+    [orderedQuestions]
   );
 
   const handleNext = useCallback(() => {
@@ -234,7 +447,7 @@ function ExamView({ quiz, onSubmit }: ExamViewProps) {
       const session = getExamSession(store.getState());
       dispatch(setAutoSaveStatus('saving'));
       sessionStorage.setItem(
-        AUTOSAVE_KEY_PREFIX + (session.quizId ?? ''),
+        EXAM_SESSION_STORAGE_KEY_PREFIX + (session.quizId ?? ''),
         JSON.stringify({ ...session, autoSaveStatus: 'idle' })
       );
       dispatch(setAutoSaveStatus('saved'));
@@ -286,6 +499,37 @@ function ExamView({ quiz, onSubmit }: ExamViewProps) {
     typeof candidate?.firstname === 'string'
       ? `${candidate.firstname} ${candidate.lastname ?? ''}`.trim()
       : t('exam.candidateFallback');
+  const sidebarContent = (
+    <>
+      <CandidateMiniCard
+        name={candidateName}
+        email={
+          typeof candidate?.email === 'string'
+            ? candidate.email
+            : undefined
+        }
+        score={answeredCount}
+        total={quiz.questions.length}
+        timeLeftSeconds={isUnlimitedTime ? 0 : remainingSeconds}
+      />
+      {!isUnlimitedTime && (
+        <TimerCard remainingSeconds={remainingSeconds} />
+      )}
+      <ProgressCard
+        answered={answeredCount}
+        total={quiz.questions.length}
+        flagged={flags.length}
+        remaining={remaining}
+      />
+      <QuestionPalette
+        total={quiz.questions.length}
+        currentIndex={currentIndex}
+        flags={flags}
+        questions={questionSummaries}
+        onJump={handleJump}
+      />
+    </>
+  );
 
   return (
     <Box
@@ -339,35 +583,7 @@ function ExamView({ quiz, onSubmit }: ExamViewProps) {
           {!isMobile && (
             <Grid size={{ xs: 12, md: 4, lg: 3.5 }} sx={{ minHeight: 0, overflow: 'hidden' }}>
               <Box sx={{ height: '100%', minHeight: 0, overflow: 'hidden' }}>
-                <ExamSidebar>
-                  <CandidateMiniCard
-                    name={candidateName}
-                    email={
-                      typeof candidate?.email === 'string'
-                        ? candidate.email
-                        : undefined
-                    }
-                    score={answeredCount}
-                    total={quiz.questions.length}
-                    timeLeftSeconds={isUnlimitedTime ? 0 : remainingSeconds}
-                  />
-                  {!isUnlimitedTime && (
-                    <TimerCard remainingSeconds={remainingSeconds} />
-                  )}
-                  <ProgressCard
-                    answered={answeredCount}
-                    total={quiz.questions.length}
-                    flagged={flags.length}
-                    remaining={remaining}
-                  />
-                  <QuestionPalette
-                    total={quiz.questions.length}
-                    currentIndex={currentIndex}
-                    flags={flags}
-                    questions={questionSummaries}
-                    onJump={handleJump}
-                  />
-                </ExamSidebar>
+                <ExamSidebar>{sidebarContent}</ExamSidebar>
               </Box>
             </Grid>
           )}
@@ -376,6 +592,11 @@ function ExamView({ quiz, onSubmit }: ExamViewProps) {
             size={{ xs: 12, md: 8, lg: 8.5 }}
             sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
           >
+            {isMobile && (
+              <Box sx={{ display: 'flex', justifyContent: 'flex-end', pb: 1 }}>
+                <ExamSidebar>{sidebarContent}</ExamSidebar>
+              </Box>
+            )}
             <QuestionCard
               question={question}
               index={currentIndex}
@@ -428,11 +649,30 @@ function ExamView({ quiz, onSubmit }: ExamViewProps) {
 function ExamSessionAutoSave() {
   const dispatch = useAppDispatch();
   const session = useAppSelector(getExamSession);
-  const key = AUTOSAVE_KEY_PREFIX + (session.quizId ?? '');
+  const key = EXAM_SESSION_STORAGE_KEY_PREFIX + (session.quizId ?? '');
   const sessionForSave = useMemo(
-    () => ({ ...session, autoSaveStatus: 'idle' as const }),
+    () => ({
+      quizId: session.quizId,
+      submissionId: session.submissionId,
+      questionIds: session.questionIds,
+      currentIndex: session.currentIndex,
+      answers: session.answers,
+      answeredQuestions: session.answeredQuestions,
+      answeredCount: session.answeredCount,
+      flags: session.flags,
+      bookmarks: session.bookmarks,
+      startedAt: session.startedAt,
+      durationSeconds: session.durationSeconds,
+      remainingSeconds: session.remainingSeconds,
+      autoSaveStatus: 'idle' as const,
+      isFullscreen: session.isFullscreen,
+      reviewMode: session.reviewMode,
+      isSubmitted: session.isSubmitted,
+      candidate: session.candidate,
+    }),
     [
       session.quizId,
+      session.submissionId,
       session.questionIds,
       session.currentIndex,
       session.answers,
@@ -471,3 +711,38 @@ const HeaderTimer = ({ remainingSeconds }: { remainingSeconds: number }) => {
   const formatted = `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   return <span>{formatted}</span>;
 };
+
+type StoredExamSession = Omit<ExamSessionState, 'submissionId'> & {
+  submissionId?: string | null;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isStoredExamSession(value: unknown, quizId: string): value is StoredExamSession {
+  if (!isRecord(value)) return false;
+  return (
+    value.quizId === quizId &&
+    (value.submissionId === undefined ||
+      value.submissionId === null ||
+      typeof value.submissionId === 'string') &&
+    Array.isArray(value.questionIds) &&
+    value.questionIds.every((questionId) => typeof questionId === 'string') &&
+    Number.isInteger(value.currentIndex) &&
+    isRecord(value.answers) &&
+    isRecord(value.answeredQuestions) &&
+    typeof value.answeredCount === 'number' &&
+    Array.isArray(value.flags) &&
+    value.flags.every((flag) => typeof flag === 'string') &&
+    Array.isArray(value.bookmarks) &&
+    value.bookmarks.every((bookmark) => typeof bookmark === 'string') &&
+    (typeof value.startedAt === 'string' || value.startedAt === null) &&
+    typeof value.durationSeconds === 'number' &&
+    typeof value.remainingSeconds === 'number' &&
+    typeof value.isFullscreen === 'boolean' &&
+    typeof value.reviewMode === 'boolean' &&
+    typeof value.isSubmitted === 'boolean' &&
+    (value.candidate === null || isRecord(value.candidate))
+  );
+}

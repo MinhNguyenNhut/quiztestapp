@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, Link as RouterLink } from 'react-router-dom';
@@ -45,6 +45,21 @@ export default function RegisterPage() {
   const status = useAppSelector(getAuthStatus);
   const error = useAppSelector(getAuthError);
   const [showPassword, setShowPassword] = useState(false);
+  useEffect(() => {
+    dispatch(clearAuthError());
+  }, [dispatch]);
+
+  const normalizedError = error?.trim().toLowerCase();
+  const displayedError = normalizedError === 'invalid credentials'
+    ? null
+    : normalizedError?.includes('password must be longer than or equal to 6 characters')
+      ? t('register.passwordMinLength')
+      : normalizedError === 'email must be an email'
+        ? t('register.emailInvalid')
+        : normalizedError?.includes('email already exists') ||
+            normalizedError?.includes('email already registered')
+          ? t('register.emailTaken')
+          : error;
 
   const visibilityToggle = (ariaLabel: string) => (
     <InputAdornment position="end">
@@ -87,14 +102,14 @@ export default function RegisterPage() {
       subtitle={t('register.subtitle')}
     >
       <Box sx={authPanelSx}>
-        {error && (
+        {displayedError && (
           <Alert
             severity="error"
             variant="filled"
             sx={{ mb: 3, borderRadius: 2.5 }}
             onClose={() => dispatch(clearAuthError())}
           >
-            {error}
+            {displayedError}
           </Alert>
         )}
 

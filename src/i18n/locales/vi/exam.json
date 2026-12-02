@@ -15,6 +15,7 @@
    "connectionLost": "Mất kết nối. Đang thử kết nối lại...",
    "connectionRestored": "Đã khôi phục kết nối",
    "loadingExam": "Đang tải bài thi…",
+   "restoreFailed": "Không thể khôi phục phiên làm bài. Vui lòng bắt đầu lại bài thi.",
    "noQuestionsTitle": "Bài kiểm tra này không có câu hỏi nào.",
    "startOver": "Bắt đầu lại",
    "goBack": "Quay lại",

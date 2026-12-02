@@ -1,4 +1,4 @@
-import { Box, Drawer, IconButton, Stack, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { Box, Button, Drawer, IconButton, Stack, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import MenuIcon from '@mui/icons-material/Menu';
 import CloseIcon from '@mui/icons-material/Close';
@@ -17,15 +17,22 @@ export const ExamSidebar = ({ children }: ExamSidebarProps) => {
   if (isMobile) {
     return (
       <>
-        <IconButton
-          aria-label={t('examUi.openNavigation')}
+        <Button
+          variant="outlined"
+          size="small"
+          startIcon={<MenuIcon />}
           onClick={() => setOpen(true)}
-          sx={{ position: 'fixed', bottom: 80, right: 16, bgcolor: 'background.paper', boxShadow: 3, zIndex: 1099 }}
+          aria-label={t('examUi.openNavigation')}
         >
-          <MenuIcon />
-        </IconButton>
-        <Drawer anchor="right" open={open} onClose={() => setOpen(false)}>
-          <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          {t('examUi.openNavigation')}
+        </Button>
+        <Drawer
+          anchor="right"
+          open={open}
+          onClose={() => setOpen(false)}
+          sx={{ '& .MuiDrawer-paper': { width: 'min(360px, 92vw)', boxSizing: 'border-box' } }}
+        >
+          <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 2, overflowY: 'auto' }}>
             <Stack direction="row" sx={{ mb: 1, alignItems: "center", justifyContent: "space-between" }}>
               <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
                 {t('examUi.navigation')}

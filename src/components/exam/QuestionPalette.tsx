@@ -1,10 +1,17 @@
 import { memo, useCallback } from 'react';
-import { Box, Card, CardContent, Stack, Typography } from '@mui/material';
+import { Box, Card, CardContent, Chip, Stack, Typography } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { PaletteCell } from './PaletteCell';
 import { useAppSelector } from '../../features/store';
 
-export type PaletteStatus = 'unanswered' | 'current' | 'answered' | 'flagged' | 'required_unanswered';
+export type PaletteStatus = 'unanswered' | 'current' | 'answered' | 'flagged';
+
+const LEGEND_ITEMS: { status: PaletteStatus; color: string; label: string }[] = [
+  { status: 'unanswered', color: 'divider', label: 'unanswered' },
+  { status: 'current', color: 'primary.main', label: 'current' },
+  { status: 'answered', color: 'success.main', label: 'answered' },
+  { status: 'flagged', color: 'warning.main', label: 'flagged' },
+];
 
 interface QuestionPaletteProps {
   total: number;
@@ -22,40 +29,75 @@ export const QuestionPalette = memo(({
   onJump,
 }: QuestionPaletteProps) => {
   const { t } = useTranslation();
+  const answeredCount = useAppSelector((state) => state.exam.answeredCount);
 
   return (
-    <Card variant="outlined" sx={{ borderRadius: 2 }}>
-      <CardContent sx={{ pb: '16px !important' }}>
-        <Stack direction="row" sx={{ mb: 1.5, alignItems: "center", justifyContent: "space-between" }}>
-          <Typography variant="overline" sx={{ fontWeight: 600 }}>
-            {t('examUi.questionPalette')}
-          </Typography>
-          <Typography variant="caption" color="text.secondary">
-            {t('examUi.questionCount', { count: total })}
-          </Typography>
+    <Card variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
+      <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
+        <Stack
+          direction="row"
+          sx={{ mb: 1.5, alignItems: 'center', justifyContent: 'space-between', gap: 1 }}
+        >
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+              {t('examUi.questionPalette')}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              {t('examUi.questionCount', { count: total })}
+            </Typography>
+          </Box>
+          <Chip
+            size="small"
+            color="primary"
+            variant="outlined"
+            label={`${answeredCount}/${total}`}
+            aria-label={`${answeredCount} ${t('examUi.answeredOf', { total })}`}
+            sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
+          />
         </Stack>
         <Box
+          role="group"
+          aria-label={t('examUi.questionPalette')}
           sx={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(40px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fill, 40px)',
             gap: 1,
-            mb: 2,
+            justifyContent: 'start',
+            alignContent: 'start',
+            maxHeight: { xs: 'min(32vh, 224px)', md: 'min(36vh, 288px)' },
+            overflowY: 'auto',
+            overscrollBehavior: 'contain',
+            mb: 1.5,
+            py: 0.5,
+            px: 0.5,
           }}
         >
-          {questions.map((q, i) => {
-            return (
-              <QuestionPaletteCell
-                key={q.id}
-                question={q}
-                index={i}
-                isFlagged={flags.includes(q.id)}
-                isCurrent={i === currentIndex}
-                onJump={onJump}
-              />
-            );
-          })}
+          {questions.map((q, i) => (
+            <QuestionPaletteCell
+              key={q.id}
+              question={q}
+              index={i}
+              isFlagged={flags.includes(q.id)}
+              isCurrent={i === currentIndex}
+              onJump={onJump}
+            />
+          ))}
         </Box>
-        <Legend />
+        <Stack
+          direction="row"
+          useFlexGap
+          spacing={1.25}
+          sx={{ flexWrap: 'wrap', alignItems: 'center' }}
+        >
+          {LEGEND_ITEMS.map(({ status, color, label }) => (
+            <LegendRow
+              key={status}
+              color={color}
+              label={t(`examUi.legend.${label}`)}
+              border={status === 'unanswered'}
+            />
+          ))}
+        </Stack>
       </CardContent>
     </Card>
   );
@@ -103,28 +145,16 @@ const QuestionPaletteCell = memo(({
   );
 });
 
-const Legend = () => {
-  const { t } = useTranslation();
-  return (
-    <Stack spacing={0.75}>
-      <LegendRow color="#e2e8f0" label={t('examUi.legend.unanswered')} border />
-      <LegendRow color="#3b82f6" label={t('examUi.legend.current')} />
-      <LegendRow color="#22c55e" label={t('examUi.legend.answered')} />
-      <LegendRow color="#f97316" label={t('examUi.legend.flagged')} />
-      <LegendRow color="#ef4444" label={t('examUi.legend.requiredUnanswered')} />
-    </Stack>
-  );
-};
-
 const LegendRow = ({ color, label, border }: { color: string; label: string; border?: boolean }) => (
-  <Stack direction="row" sx={{ alignItems: "center" }} spacing={1}>
+  <Stack direction="row" sx={{ alignItems: 'center' }} spacing={0.75}>
     <Box
       sx={{
-        width: 14,
-        height: 14,
-        borderRadius: 0.5,
-        backgroundColor: color,
-        border: border ? '1px solid #cbd5e1' : 'none',
+        width: 10,
+        height: 10,
+        borderRadius: 1,
+        backgroundColor: border ? 'background.paper' : color,
+        border: border ? '1px solid' : 'none',
+        borderColor: border ? 'divider' : 'transparent',
         flexShrink: 0,
       }}
     />

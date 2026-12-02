@@ -17,8 +17,9 @@ import { ArrowBack } from '@mui/icons-material';
 import { FormProvider, useForm, useFormContext, useWatch } from 'react-hook-form';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../features/store';
-import { startSession } from '../features/exam/examSlice';
+import { EXAM_SESSION_STORAGE_KEY_PREFIX, startSession } from '../features/exam/examSlice';
 import { fetchQuizById } from '../features/quiz/quizSlice';
+import { clearCurrent } from '../features/submissions/submissionSlice';
 import { QuizOverviewCard, StartExamButton } from '../components/candidate-info';
 import DynamicFieldRenderer from '../components/candidate-info/DynamicFieldRenderer';
 import type {
@@ -186,6 +187,8 @@ function CandidateInfoForm({
       // 0 disables the timer when the quiz has unlimited time
       const estimatedMinutes = isQuizUnlimitedTime(fullQuiz) ? 0 : fullQuiz.estimatedTime;
 
+      sessionStorage.removeItem(EXAM_SESSION_STORAGE_KEY_PREFIX + fullQuiz.id);
+      dispatch(clearCurrent());
       dispatch(
         startSession({
           quizId: fullQuiz.id,

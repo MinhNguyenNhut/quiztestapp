@@ -46,7 +46,7 @@ export const checkAnswer = (question: Question, answer: AnyAnswer): AnswerCheckR
         question.options.filter((o) => o.isCorrect).map((o) => o.id),
       );
       const candidateIds = new Set(answer.optionIds);
-      if (correctIds.size === 0 && candidateIds.size === 0) return fullCredit;
+      if (correctIds.size === 0) return { ...zero };
       if (correctIds.size !== candidateIds.size) return { ...zero };
       for (const id of correctIds) {
         if (!candidateIds.has(id)) return { ...zero };
@@ -57,7 +57,8 @@ export const checkAnswer = (question: Question, answer: AnyAnswer): AnswerCheckR
     case 'true_false': {
       if (!isAnswerOfType(answer, 'true_false')) return { ...zero };
       const correctOption = question.options.find((o) => o.isCorrect);
-      const correctValue = correctOption?.text.toLowerCase() === 'true';
+      if (!correctOption) return { ...zero };
+      const correctValue = correctOption.text.toLowerCase() === 'true';
       return answer.value === correctValue ? fullCredit : { ...zero };
     }
 
@@ -103,13 +104,20 @@ export const checkAnswer = (question: Question, answer: AnyAnswer): AnswerCheckR
       if (childQuestions.length === 0) return { ...zero };
       let earned = 0;
       let possible = 0;
+      let hasUngradedChild = false;
       for (const child of childQuestions) {
         const childResult = checkAnswer(child, answer.childAnswers[child.id] ?? null);
-        if (childResult.ungraded) continue;
+        if (childResult.ungraded) {
+          hasUngradedChild = true;
+          continue;
+        }
         possible += 1;
         earned += childResult.pointsEarned;
       }
       if (possible === 0) {
+        if (hasUngradedChild) {
+          return { isCorrect: false, isPartial: false, pointsEarned: 0, ungraded: true };
+        }
         return { isCorrect: true, isPartial: false, pointsEarned: 1 };
       }
       const ratio = earned / possible;

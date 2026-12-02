@@ -15,6 +15,7 @@
    "connectionLost": "Connection lost. Trying to reconnect...",
    "connectionRestored": "Connection restored",
    "loadingExam": "Loading exam…",
+   "restoreFailed": "Could not restore this exam session. Please start the exam again.",
    "noQuestionsTitle": "This quiz has no questions.",
    "startOver": "Start over",
    "goBack": "Go back",

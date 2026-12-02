@@ -9,5 +9,7 @@
    "emailRequired": "Vui lòng nhập email",
    "emailInvalid": "Email không hợp lệ",
    "passwordRequired": "Vui lòng nhập mật khẩu",
+   "passwordMinLength": "Mật khẩu phải có ít nhất 6 ký tự",
+   "invalidCredentials": "Email hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại thông tin và thử lại.",
    "togglePasswordVisibility": "Hiện/ẩn mật khẩu"
 }

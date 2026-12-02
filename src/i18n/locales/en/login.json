@@ -9,5 +9,7 @@
    "emailRequired": "Email is required",
    "emailInvalid": "Enter a valid email address",
    "passwordRequired": "Password is required",
+   "passwordMinLength": "Password must be at least 6 characters",
+   "invalidCredentials": "Incorrect email or password. Please check your details and try again.",
    "togglePasswordVisibility": "Toggle password visibility"
 }

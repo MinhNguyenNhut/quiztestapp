@@ -65,7 +65,7 @@ startAppListening({
 
 startAppListening({
   actionCreator: submitSession,
-  effect: async (_action, api) => {
+  effect: async (action, api) => {
     const state = api.getState();
     const submission = state.submission.current;
     const session = state.exam;
@@ -79,6 +79,7 @@ startAppListening({
       submitSubmission({
         submissionId: submission.id,
         timeSpentSeconds,
+        status: action.payload,
       }),
     );
 

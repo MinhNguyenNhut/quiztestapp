@@ -2,12 +2,15 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { AnyAnswer, Answer } from '../../types/answer';
 import { isAnswered } from '../../types/answer';
 import type { Question } from '../../types/quiz';
-import { saveAnswer, submitSubmission } from '../submissions/submissionSlice.ts';
+import type { SubmissionCompletionStatus } from '../../types/submission';
+import { createSubmission, saveAnswer, submitSubmission } from '../submissions/submissionSlice.ts';
 
 export type AutoSaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+export const EXAM_SESSION_STORAGE_KEY_PREFIX = 'exam-session-';
 
 export interface ExamSessionState {
   quizId: string | null;
+  submissionId: string | null;
   questionIds: string[];
   currentIndex: number;
   answers: Record<string, AnyAnswer>;
@@ -28,6 +31,7 @@ export interface ExamSessionState {
 
 const initialState: ExamSessionState = {
   quizId: null,
+  submissionId: null,
   questionIds: [],
   currentIndex: 0,
   answers: {},
@@ -78,6 +82,7 @@ const examSlice = createSlice({
       const { quizId, questions, estimatedMinutes, candidate } = action.payload;
       const duration = (estimatedMinutes ?? 30) * 60;
       state.quizId = quizId;
+      state.submissionId = null;
       state.questionIds = questions.map((q) => q.id);
       state.currentIndex = 0;
       state.answers = {};
@@ -176,7 +181,7 @@ const examSlice = createSlice({
     setReviewMode(state, action: PayloadAction<boolean>) {
       state.reviewMode = action.payload;
     },
-    submitSession(state) {
+    submitSession(state, _action: PayloadAction<SubmissionCompletionStatus>) {
       state.isSubmitted = true;
     },
     /** Replace the whole session (used by the auto-save rehydrate on mount). */
@@ -191,6 +196,11 @@ const examSlice = createSlice({
     // Mirror the submission-save lifecycle into the local session so the
     // autosave chip on the exam page reflects the live API status.
     builder
+      .addCase(createSubmission.fulfilled, (state, action) => {
+        if (state.quizId === action.payload.quizId) {
+          state.submissionId = action.payload.id;
+        }
+      })
       .addCase(saveAnswer.pending, (state) => {
         state.autoSaveStatus = 'saving';
       })
